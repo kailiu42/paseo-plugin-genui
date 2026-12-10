@@ -1,26 +1,33 @@
 import { useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import React from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import { genuiSettings } from "../shared/settings";
+import { useTypography } from "./runtime";
+import { Text, TypographyProvider } from "./typography";
 
-export function GenUiSettingsScreen({ theme }: PluginSurfaceProps) {
+export function GenUiSettingsScreen({ theme, layout }: PluginSurfaceProps) {
   const settings = useSettings(genuiSettings);
+  const typography = useTypography(theme, layout.platform);
   const [folders, setFolders] = React.useState<string | null>(null);
 
   if (settings.status === "loading") {
     return (
-      <View style={{ padding: 16 }}>
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>Loading settings…</Text>
-      </View>
+      <TypographyProvider value={typography}>
+        <View style={{ padding: 16 }}>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 13 }}>Loading settings…</Text>
+        </View>
+      </TypographyProvider>
     );
   }
 
   if (settings.status !== "ready") {
     return (
-      <View style={{ padding: 16 }}>
-        <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{settings.error}</Text>
-      </View>
+      <TypographyProvider value={typography}>
+        <View style={{ padding: 16 }}>
+          <Text style={{ color: theme.colors.statusDanger, fontSize: 13 }}>{settings.error}</Text>
+        </View>
+      </TypographyProvider>
     );
   }
 

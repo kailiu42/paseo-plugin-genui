@@ -3,7 +3,7 @@ import { openExternalUrl, usePaseo, type PluginTimelineItemProps } from "@getpas
 import { Icon, copyText, useRevealedText, useToast } from "@getpaseo/plugin/client/react-native";
 import { Markdown } from "@getpaseo/plugin/client/ui";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import {
   collectLoads,
   compileStreaming,
@@ -20,8 +20,16 @@ import { composeReply } from "../shared/logic/reply";
 import { RenderNodes } from "./render";
 import { clearQueue, queueOf, setQueued as setQueuedFor, useReplyQueue } from "./reply-queue";
 import { answerThenDeliver, DISMISSED_ANSWER } from "../shared/logic/answer";
-import { UiRuntimeContext, type UiRuntime } from "./runtime";
-import { canRenderWebIframe, mountSandboxedAppIframe, openWorkspaceFile, readStorage, writeStorage } from "./web";
+import { UiRuntimeContext, useTypography, type UiRuntime } from "./runtime";
+import { Text, TypographyProvider } from "./typography";
+import {
+  canRenderWebIframe,
+  mountSandboxedAppIframe,
+  openWorkspaceFile,
+  readStorage,
+  writeStorage,
+  type SandboxedAppHandle,
+} from "./web";
 
 function readStoredValues(storageKey: string): Record<string, Value> {
   const raw = readStorage(storageKey);
@@ -152,6 +160,8 @@ export function LiveUi({
     [answer, storeAnswer, queueAgent, queuePrefix, send, setQueued, setValue, toast],
   );
 
+  const typography = useTypography(theme, platform);
+  const monoFont = typography.monoFont;
   const runtime = useMemo<UiRuntime>(
     () => ({
       setValue,
@@ -169,6 +179,8 @@ export function LiveUi({
       agentId,
       blockKey,
       theme,
+      monoFont,
+      typography,
       compact,
       platform,
       async run(actions) {
@@ -195,6 +207,8 @@ export function LiveUi({
       agentId,
       blockKey,
       theme,
+      monoFont,
+      typography,
       compact,
       platform,
       runAction,
@@ -213,20 +227,23 @@ export function LiveUi({
   const files = useMemo(() => collectLoads(program), [program]);
 
   return (
-    <UiRuntimeContext.Provider value={runtime}>
-      <View style={{ gap: 6, marginVertical: 4 }}>
-        <View style={{ gap: compact ? 8 : 10 }}>
-          <RenderNodes nodes={roots} isolate />
+    <TypographyProvider value={typography}>
+      <UiRuntimeContext.Provider value={runtime}>
+        <View style={{ gap: 6, marginVertical: 4 }}>
+          <View style={{ gap: compact ? 8 : 10 }}>
+            <RenderNodes nodes={roots} isolate />
+          </View>
+          <SourceFooter
+            source={source}
+            diagnostics={allDiagnostics}
+            fileCount={files.length}
+            theme={theme}
+            monoFont={monoFont}
+            label={footerLabel}
+          />
         </View>
-        <SourceFooter
-          source={source}
-          diagnostics={allDiagnostics}
-          fileCount={files.length}
-          theme={theme}
-          label={footerLabel}
-        />
-      </View>
-    </UiRuntimeContext.Provider>
+      </UiRuntimeContext.Provider>
+    </TypographyProvider>
   );
 }
 
@@ -235,12 +252,14 @@ function SourceFooter({
   diagnostics,
   fileCount,
   theme,
+  monoFont,
   label,
 }: {
   source: string;
   diagnostics: readonly Diagnostic[];
   fileCount: number;
   theme: PluginTheme;
+  monoFont: string;
   label?: string;
 }) {
   const [open, setOpen] = useState(false);
@@ -250,7 +269,7 @@ function SourceFooter({
     <View style={{ gap: 4 }}>
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         {label ? (
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: monoFont }}>
             {label}
           </Text>
         ) : (
@@ -300,7 +319,7 @@ function SourceFooter({
           </View>
           <Text
             selectable
-            style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 11.5 }}
+            style={{ color: theme.colors.foreground, fontFamily: monoFont, fontSize: 11.5 }}
           >
             {source}
           </Text>
@@ -314,7 +333,7 @@ function SourceFooter({
                       d.severity === "error"
                         ? theme.colors.statusDanger
                         : theme.colors.statusWarning,
-                    fontFamily: "monospace",
+                    fontFamily: monoFont,
                     fontSize: 11,
                   }}
                 >
@@ -333,77 +352,98 @@ export function AppBlockView({
   html,
   complete,
   theme,
+  platform = "web",
 }: {
   html: string;
   complete: boolean;
   theme: PluginTheme;
+  platform?: "ios" | "android" | "web";
 }) {
   const containerRef = useRef<View | null>(null);
+  const appHandleRef = useRef<SandboxedAppHandle | null>(null);
   const [height, setHeight] = useState(180);
   const [error, setError] = useState<string | null>(null);
   const webSupported = canRenderWebIframe();
+  const typography = useTypography(theme, platform);
+  const typographyRef = useRef(typography);
+  typographyRef.current = typography;
+  const monoFont = typography.monoFont;
 
   useEffect(() => {
     if (!complete || !webSupported || !containerRef.current) return;
     setError(null);
-    return mountSandboxedAppIframe(containerRef.current, {
+    const handle = mountSandboxedAppIframe(containerRef.current, {
       html,
       theme,
+      typography: typographyRef.current,
       height,
       onHeight: setHeight,
       onError: setError,
     });
+    appHandleRef.current = handle;
+    return () => {
+      appHandleRef.current = null;
+      handle.unmount();
+    };
   }, [complete, html, theme, webSupported]);
+
+  useEffect(() => {
+    appHandleRef.current?.updateTypography(typography);
+  }, [typography]);
 
   if (!complete) {
     return (
-      <View
-        style={{
-          borderRadius: 12,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          backgroundColor: theme.colors.surface1,
-          padding: 16,
-        }}
-      >
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12.5 }}>Building app…</Text>
-      </View>
+      <TypographyProvider value={typography}>
+        <View
+          style={{
+            borderRadius: 12,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surface1,
+            padding: 16,
+          }}
+        >
+          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12.5 }}>Building app…</Text>
+        </View>
+      </TypographyProvider>
     );
   }
 
   return (
-    <View style={{ gap: 6, marginVertical: 4 }}>
-      <View
-        style={{
-          borderRadius: 12,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.border,
-          backgroundColor: theme.colors.surface1,
-          padding: 12,
-          gap: 6,
-        }}
-      >
-        {webSupported ? (
-          <View ref={containerRef} style={{ width: "100%", minHeight: height }} />
-        ) : (
-          <View style={{ gap: 6 }}>
-            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-              Interactive HTML app (open on desktop or web to run):
-            </Text>
-            <Text
-              selectable
-              style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 11.5 }}
-            >
-              {html}
-            </Text>
-          </View>
-        )}
-        {error ? (
-          <Text style={{ color: theme.colors.statusDanger, fontSize: 11.5 }}>{error}</Text>
-        ) : null}
+    <TypographyProvider value={typography}>
+      <View style={{ gap: 6, marginVertical: 4 }}>
+        <View
+          style={{
+            borderRadius: 12,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: theme.colors.border,
+            backgroundColor: theme.colors.surface1,
+            padding: 12,
+            gap: 6,
+          }}
+        >
+          {webSupported ? (
+            <View ref={containerRef} style={{ width: "100%", minHeight: height }} />
+          ) : (
+            <View style={{ gap: 6 }}>
+              <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
+                Interactive HTML app (open on desktop or web to run):
+              </Text>
+              <Text
+                selectable
+                style={{ color: theme.colors.foreground, fontFamily: monoFont, fontSize: 11.5 }}
+              >
+                {html}
+              </Text>
+            </View>
+          )}
+          {error ? (
+            <Text style={{ color: theme.colors.statusDanger, fontSize: 11.5 }}>{error}</Text>
+          ) : null}
+        </View>
+        <SourceFooter source={html} diagnostics={[]} fileCount={0} theme={theme} monoFont={monoFont} />
       </View>
-      <SourceFooter source={html} diagnostics={[]} fileCount={0} theme={theme} />
-    </View>
+    </TypographyProvider>
   );
 }
 
@@ -441,47 +481,53 @@ export function SpecBlockView({
   const loadImage = useImageLoader(scope);
   const readText = useTextLoader(scope);
   const loadAudio = useAudioLoader(scope);
+  const typography = useTypography(theme, platform);
+  const monoFont = typography.monoFont;
 
   if (!shown?.program) {
     if (!complete) {
       return (
-        <View
-          style={{
-            borderRadius: 12,
-            borderWidth: StyleSheet.hairlineWidth,
-            borderColor: theme.colors.border,
-            backgroundColor: theme.colors.surface1,
-            padding: 16,
-          }}
-        >
-          <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12.5 }}>Building UI…</Text>
-        </View>
+        <TypographyProvider value={typography}>
+          <View
+            style={{
+              borderRadius: 12,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: theme.colors.border,
+              backgroundColor: theme.colors.surface1,
+              padding: 16,
+            }}
+          >
+            <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12.5 }}>Building UI…</Text>
+          </View>
+        </TypographyProvider>
       );
     }
     return (
-      <View
-        style={{
-          borderRadius: 10,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: theme.colors.statusDanger,
-          backgroundColor: theme.colors.surface1,
-          padding: 12,
-          gap: 6,
-        }}
-      >
-        <Text style={{ color: theme.colors.statusDanger, fontSize: 12.5, fontWeight: "600" }}>
-          This UI couldn&apos;t be rendered
-        </Text>
-        {result.diagnostics.map((d, idx) => (
-          <Text
-            key={idx}
-            style={{ color: theme.colors.foregroundMuted, fontFamily: "monospace", fontSize: 11.5 }}
-          >
-            {d.line}:{d.column} {d.severity}: {d.message}
+      <TypographyProvider value={typography}>
+        <View
+          style={{
+            borderRadius: 10,
+            borderWidth: StyleSheet.hairlineWidth,
+            borderColor: theme.colors.statusDanger,
+            backgroundColor: theme.colors.surface1,
+            padding: 12,
+            gap: 6,
+          }}
+        >
+          <Text style={{ color: theme.colors.statusDanger, fontSize: 12.5, fontWeight: "600" }}>
+            This UI couldn&apos;t be rendered
           </Text>
-        ))}
-        <SourceFooter source={code} diagnostics={result.diagnostics} fileCount={0} theme={theme} />
-      </View>
+          {result.diagnostics.map((d, idx) => (
+            <Text
+              key={idx}
+              style={{ color: theme.colors.foregroundMuted, fontFamily: monoFont, fontSize: 11.5 }}
+            >
+              {d.line}:{d.column} {d.severity}: {d.message}
+            </Text>
+          ))}
+          <SourceFooter source={code} diagnostics={result.diagnostics} fileCount={0} theme={theme} monoFont={monoFont} />
+        </View>
+      </TypographyProvider>
     );
   }
 
@@ -531,7 +577,7 @@ export function TimelineBlockItem({
   );
 
   if (language === "app") {
-    return <AppBlockView html={code} complete={complete} theme={theme} />;
+    return <AppBlockView html={code} complete={complete} theme={theme} platform={layout.platform} />;
   }
 
   return (

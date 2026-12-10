@@ -1,7 +1,8 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { Icon, Modal, ScrollView as SheetScrollView } from "@getpaseo/plugin/client/react-native";
 import React, { useMemo, useState } from "react";
-import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { LayoutChangeEvent, Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "../typography";
 import { parseFlowchart, type Flowchart, type NodeShape } from "../../shared/diagram/flowchart";
 import {
   EDGE_LABEL_FONT,
@@ -49,7 +50,7 @@ function naturalSize(parsed: DrawableDiagram): Size {
 }
 
 export function Diagram({ props }: { props: Props }) {
-  const { theme, compact } = useUiRuntime();
+  const { theme, monoFont, compact } = useUiRuntime();
   const source = text(props.mermaid);
   const details = useMemo(() => parseDetails(props.details) ?? [], [props.details]);
   const parsed = useMemo(() => parseDiagram(source), [source]);
@@ -70,7 +71,7 @@ export function Diagram({ props }: { props: Props }) {
           padding: 10,
         }}
       >
-        <Text selectable style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12 }}>
+        <Text selectable style={{ color: theme.colors.foreground, fontFamily: monoFont, fontSize: 12 }}>
           {source}
         </Text>
       </View>
@@ -172,7 +173,7 @@ export function Diagram({ props }: { props: Props }) {
             padding: 10,
           }}
         >
-          <Text selectable style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12 }}>
+          <Text selectable style={{ color: theme.colors.foreground, fontFamily: monoFont, fontSize: 12 }}>
             {source}
           </Text>
         </View>

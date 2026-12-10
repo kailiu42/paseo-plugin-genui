@@ -1,7 +1,8 @@
 import { Icon, copyText, useToast } from "@getpaseo/plugin/client/react-native";
 import { InlineMarkdown } from "../markdown";
 import React, { useMemo, useState } from "react";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Pressable, ScrollView, StyleSheet, View } from "react-native";
+import { Text } from "../typography";
 import { calendarLayout, calendarStats, dayLabel, readDays } from "../../shared/logic/calendarMath";
 import { percentages, pieSlices } from "../../shared/logic/chartMath";
 import { buildTree, defaultExpanded, timelineEntries, visibleRows } from "../../shared/logic/content-model";
@@ -758,7 +759,7 @@ export function CalendarHeatmap({ props }: { props: Props }) {
 }
 
 export function Tree({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
+  const { theme, monoFont } = useUiRuntime();
   const roots = useMemo(() => buildTree(list(props.items)), [props.items]);
   const initialOpen = useMemo(() => [...defaultExpanded(roots)], [roots]);
   const [openIds, setOpenIds] = usePersistedState<string[]>(
@@ -806,7 +807,7 @@ export function Tree({ props }: { props: Props }) {
                 size={13}
                 color={item.folder ? theme.colors.accent : theme.colors.foregroundMuted}
               />
-              <Text selectable style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 12 }}>
+              <Text selectable style={{ color: theme.colors.foreground, fontFamily: monoFont, fontSize: 12 }}>
                 {item.label}
               </Text>
             </View>
@@ -829,7 +830,7 @@ export function Tree({ props }: { props: Props }) {
 const PROSE_LANGUAGES = new Set(["markdown", "md", "text", "txt"]);
 
 export function Code({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
+  const { theme, monoFont } = useUiRuntime();
   const toast = useToast();
   const code = text(props.code);
   const language = optionalText(props.language);
@@ -839,7 +840,7 @@ export function Code({ props }: { props: Props }) {
       selectable
       style={{
         color: theme.colors.foreground,
-        fontFamily: "monospace",
+        fontFamily: monoFont,
         fontSize: 12,
         lineHeight: 18,
       }}
@@ -869,7 +870,7 @@ export function Code({ props }: { props: Props }) {
           borderBottomColor: theme.colors.border,
         }}
       >
-        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: "monospace" }}>
+        <Text style={{ color: theme.colors.foregroundMuted, fontSize: 11, fontFamily: monoFont }}>
           {language ?? "code"}
         </Text>
         <Pressable
@@ -895,7 +896,7 @@ export function Code({ props }: { props: Props }) {
 }
 
 export function Snippet({ props }: { props: Props }) {
-  const { theme, openFile } = useUiRuntime();
+  const { theme, monoFont, typography, openFile } = useUiRuntime();
   const filePath = text(props.path);
   const from = finiteNumber(props.from) ?? 1;
   const code = text(props.code);
@@ -925,7 +926,7 @@ export function Snippet({ props }: { props: Props }) {
           borderBottomColor: theme.colors.border,
         }}
       >
-        <Text style={{ color: theme.colors.accent, fontSize: 11.5, fontFamily: "monospace" }}>
+        <Text style={{ color: theme.colors.accent, fontSize: 11.5, fontFamily: monoFont }}>
           {filePath}:{Math.round(from)}
         </Text>
       </Pressable>
@@ -935,10 +936,10 @@ export function Snippet({ props }: { props: Props }) {
             <View key={idx} style={{ flexDirection: "row", gap: 10 }}>
               <Text
                 style={{
-                  width: 34,
+                  width: Math.round(34 * typography.codeScale),
                   textAlign: "right",
                   color: theme.colors.foregroundMuted,
-                  fontFamily: "monospace",
+                  fontFamily: monoFont,
                   fontSize: 11.5,
                 }}
               >
@@ -948,7 +949,7 @@ export function Snippet({ props }: { props: Props }) {
                 selectable
                 style={{
                   color: theme.colors.foreground,
-                  fontFamily: "monospace",
+                  fontFamily: monoFont,
                   fontSize: 12,
                 }}
               >
@@ -963,7 +964,7 @@ export function Snippet({ props }: { props: Props }) {
 }
 
 export function Diff({ props }: { props: Props }) {
-  const { theme } = useUiRuntime();
+  const { theme, monoFont } = useUiRuntime();
   const patch = text(props.patch);
   const lines = patch.split("\n");
 
@@ -1002,7 +1003,7 @@ export function Diff({ props }: { props: Props }) {
                   selectable
                   style={{
                     color,
-                    fontFamily: "monospace",
+                    fontFamily: monoFont,
                     fontSize: 12,
                     lineHeight: 17,
                   }}
